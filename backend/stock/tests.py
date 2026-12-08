@@ -93,6 +93,7 @@ class AccessTests(TestCase):
             "first_name": "Novo", "last_name": "Membro",
         })
         self.assertEqual(resp.status_code, 201)
+        CustomUser.objects.filter(username="novo").update(is_active=True, is_pending=False)
 
         resp = self.client.post("/api/users/login/", {"identifier": "novo", "password": "Chassi-Tubular-42"})
         self.assertEqual(resp.status_code, 200)

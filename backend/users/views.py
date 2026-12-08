@@ -11,7 +11,10 @@ from rest_framework_simplejwt.exceptions import TokenError
 
 from .models import CustomUser
 from .permissions import CanManageUsers
-from .roles import RoleChangeRefused, set_role
+from .roles import (
+    AccountChangeRefused, RoleChangeRefused, approve_user, deactivate_user, reactivate_user,
+    reject_user, set_role,
+)
 from .serializers import (
     CustomUserSerializer,
     RegisterUserSerializer,
@@ -113,6 +116,8 @@ class UserRoleUpdateView(APIView):
 
     def patch(self, request, pk):
         user = get_object_or_404(CustomUser, pk=pk)
+        if not user.is_active:
+            return Response({"error": "Só contas ativas podem ter o papel alterado"}, status=status.HTTP_403_FORBIDDEN)
         serializer = UserRoleSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -121,6 +126,29 @@ class UserRoleUpdateView(APIView):
         except ValidationError as e:
             return Response({"error": e.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
         except RoleChangeRefused as e:
+            return Response({"error": str(e)}, status=status.HTTP_403_FORBIDDEN)
+
+        return Response(UserListSerializer(user, context={"request": request}).data, status=status.HTTP_200_OK)
+
+
+class UserAccountActionView(APIView):
+    """POST /api/users/<pk>/<ação>/, com a ação definida na rota."""
+    permission_classes = (IsAuthenticated, CanManageUsers)
+    account_action = None
+
+    def post(self, request, pk):
+        user = get_object_or_404(CustomUser, pk=pk)
+        try:
+            if self.account_action == "approve":
+                approve_user(user)
+            elif self.account_action == "reject":
+                reject_user(user)
+                return Response(status=status.HTTP_204_NO_CONTENT)
+            elif self.account_action == "deactivate":
+                deactivate_user(user, acting_user=request.user)
+            else:
+                reactivate_user(user)
+        except AccountChangeRefused as e:
             return Response({"error": str(e)}, status=status.HTTP_403_FORBIDDEN)
 
         return Response(UserListSerializer(user, context={"request": request}).data, status=status.HTTP_200_OK)
@@ -136,7 +164,9 @@ class CookieTokenRefreshView(APIView):
             return Response({"error": "refresh token not provided"}, status=status.HTTP_401_UNAUTHORIZED)
         try:
             refresh = RefreshToken(refresh_token)
-            refresh.check_blacklist()                     
+            refresh.check_blacklist()
+            if not CustomUser.objects.filter(pk=refresh["user_id"], is_active=True).exists():
+                return Response({"error": "inactive account"}, status=status.HTTP_401_UNAUTHORIZED)
             access_token = _access_from_refresh(refresh)  
         except TokenError:
             return Response({"error": "invalid token"}, status=status.HTTP_401_UNAUTHORIZED)

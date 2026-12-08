@@ -3,6 +3,7 @@ from django.contrib.auth.management import create_permissions
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 # Admin fixo (superuser) não pode ter o papel alterado. O papel dele é sempre Admin.
 ADMIN = "Admin"
@@ -23,6 +24,10 @@ ADMIN_PERMISSIONS = [
 
 
 class RoleChangeRefused(Exception):
+    pass
+
+
+class AccountChangeRefused(Exception):
     pass
 
 
@@ -58,3 +63,42 @@ def set_role(user, role, acting_user):
 
     with transaction.atomic():
         user.groups.set([Group.objects.get(name=role)])
+
+
+def _require_status(user, *allowed):
+    if user.status not in allowed:
+        raise AccountChangeRefused("Ação não permitida para a situação atual desta conta")
+
+
+def approve_user(user):
+    _require_status(user, "pending")
+    user.is_active = True
+    user.save()
+
+
+def reject_user(user):
+    # só pedidos pendentes são apagados: eles nunca entraram, então não têm histórico
+    _require_status(user, "pending")
+    user.delete()
+
+
+def deactivate_user(user, acting_user):
+    # desativa em vez de apagar, para preservar o histórico de movimentações
+    if user.is_superuser:
+        raise AccountChangeRefused("O Admin fixo não pode ser desativado")
+    if user.pk == acting_user.pk:
+        raise AccountChangeRefused("Você não pode desativar a própria conta")
+    _require_status(user, "active")
+
+    with transaction.atomic():
+        user.is_active = False
+        user.save()
+        # encerra as sessões, para não voltarem a valer numa reativação
+        for token in OutstandingToken.objects.filter(user=user):
+            BlacklistedToken.objects.get_or_create(token=token)
+
+
+def reactivate_user(user):
+    _require_status(user, "disabled")
+    user.is_active = True
+    user.save()

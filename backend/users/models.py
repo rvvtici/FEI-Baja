@@ -12,12 +12,26 @@ from .roles import ADMIN, MEMBER
 class CustomUser(AbstractUser):
     USERNAME_FIELD = 'email'
     email = models.EmailField(unique=True)
+    # Pendente: is_active=False e is_pending=True. Desativado: is_active=False e is_pending=False.
+    is_pending = models.BooleanField("aguardando aprovação", default=False)
     REQUIRED_FIELDS = ['username']
 
     objects = CustomUserManager()
 
     class Meta(AbstractUser.Meta):
         permissions = [("manage_users", "Pode alterar o papel dos usuários")]
+
+    def save(self, *args, **kwargs):
+        # quem foi ativado (inclusive pelo Django admin) deixa de ser pendente
+        if self.is_active:
+            self.is_pending = False
+        super().save(*args, **kwargs)
+
+    @property
+    def status(self):
+        if self.is_active:
+            return "active"
+        return "pending" if self.is_pending else "disabled"
 
     @property
     def is_admin(self):

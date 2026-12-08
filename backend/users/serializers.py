@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
 
+from .backends import find_user
 from .models import CustomUser
 from .roles import ROLES
 
@@ -40,7 +41,7 @@ class UserListSerializer(CustomUserSerializer):
     is_self = serializers.SerializerMethodField()
 
     class Meta(CustomUserSerializer.Meta):
-        fields = CustomUserSerializer.Meta.fields + ("is_self",)
+        fields = CustomUserSerializer.Meta.fields + ("is_self", "status", "date_joined")
 
     def get_is_self(self, obj):
         return obj.pk == self.context["request"].user.pk
@@ -74,7 +75,7 @@ class RegisterUserSerializer(ModelSerializer):
         return data
 
     def create(self, validated_data):
-        return CustomUser.objects.create_user(**validated_data)
+        return CustomUser.objects.create_user(**validated_data, is_active=False, is_pending=True)
 
 
 class LoginUserSerializer(serializers.Serializer):
@@ -88,6 +89,12 @@ class LoginUserSerializer(serializers.Serializer):
             password=data["password"],
         )
         if user is None or not user.is_active:
+            # só avisa que está pendente a quem acertou a senha
+            pending = find_user(data["identifier"])
+            if pending and pending.is_pending and pending.check_password(data["password"]):
+                raise serializers.ValidationError(
+                    {"pending": "Seu cadastro está aguardando aprovação de um administrador"}
+                )
             raise serializers.ValidationError("Credenciais incorretas")
         data["user"] = user
         return data
