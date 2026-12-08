@@ -89,11 +89,12 @@ class AccessTests(TestCase):
 
     def test_public_auth_endpoints_work_without_session(self):
         resp = self.client.post("/api/users/register/", {
-            "email": "novo@baja.com", "username": "novo", "password": "senha123",
+            "email": "novo@baja.com", "username": "novo", "password": "Chassi-Tubular-42",
+            "first_name": "Novo", "last_name": "Membro",
         })
         self.assertEqual(resp.status_code, 201)
 
-        resp = self.client.post("/api/users/login/", {"identifier": "novo", "password": "senha123"})
+        resp = self.client.post("/api/users/login/", {"identifier": "novo", "password": "Chassi-Tubular-42"})
         self.assertEqual(resp.status_code, 200)
         self.assertIn("refresh_token", resp.cookies)
 

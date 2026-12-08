@@ -60,7 +60,8 @@ class RoleApiTests(TestCase):
 
     def test_register_assigns_member(self):
         resp = self.client.post("/api/users/register/", {
-            "email": "novo@baja.com", "username": "novo", "password": "senha123",
+            "email": "novo@baja.com", "username": "novo", "password": "Chassi-Tubular-42",
+            "first_name": "Novo", "last_name": "Membro",
         })
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(CustomUser.objects.get(email="novo@baja.com").role, MEMBER)
@@ -110,3 +111,37 @@ class RoleApiTests(TestCase):
         self.client.force_authenticate(self.admin)
         resp = self.client.patch(f"/api/users/{self.member.pk}/role/", {"role": "chefe"})
         self.assertEqual(resp.status_code, 400)
+
+    def test_register_refuses_weak_password(self):
+        # curta, comum, só números e igual ao usuário
+        for password in ("abc12", "password", "8350174926", "bernardosouza"):
+            with self.subTest(password=password):
+                resp = self.client.post("/api/users/register/", {
+                    "email": "novo@baja.com", "username": "bernardosouza", "password": password,
+                    "first_name": "Bernardo", "last_name": "Souza",
+                })
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn("password", resp.json())
+        self.assertFalse(CustomUser.objects.filter(email="novo@baja.com").exists())
+
+
+class UserAdminTests(TestCase):
+    def setUp(self):
+        root = CustomUser.objects.create_superuser("root@baja.com", "senha123", username="root")
+        self.client.force_login(root)
+
+    def test_user_created_in_admin_has_hashed_password(self):
+        resp = self.client.post("/admin/users/customuser/add/", {
+            "email": "novo@baja.com", "username": "novo", "first_name": "Novo", "last_name": "Membro",
+            "usable_password": "true", "password1": "Chassi-Tubular-42", "password2": "Chassi-Tubular-42",
+        })
+        self.assertEqual(resp.status_code, 302)
+        user = CustomUser.objects.get(email="novo@baja.com")
+        self.assertNotEqual(user.password, "Chassi-Tubular-42")
+        self.assertTrue(user.check_password("Chassi-Tubular-42"))
+
+    def test_change_page_does_not_edit_password_directly(self):
+        user = CustomUser.objects.create_user("novo@baja.com", "Chassi-Tubular-42", username="novo")
+        resp = self.client.get(f"/admin/users/customuser/{user.pk}/change/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, 'name="password"')

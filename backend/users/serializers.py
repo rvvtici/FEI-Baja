@@ -1,4 +1,6 @@
 from django.contrib.auth import authenticate
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
 
@@ -61,7 +63,16 @@ class RegisterUserSerializer(ModelSerializer):
         if "@" in value:
             raise serializers.ValidationError("O username não pode conter @")
         return value
-        
+
+    def validate(self, data):
+        # passa o usuário (ainda não salvo) para recusar senha parecida com os dados dele
+        user = CustomUser(**{k: v for k, v in data.items() if k != "password"})
+        try:
+            validate_password(data["password"], user)
+        except ValidationError as e:
+            raise serializers.ValidationError({"password": e.messages})
+        return data
+
     def create(self, validated_data):
         return CustomUser.objects.create_user(**validated_data)
 
