@@ -43,6 +43,8 @@ export type NavItem = {
   icon: LucideIcon
   descricao: string
   // flag de /api/users/user-info/ exigida para ver a aba
+  // escondida do menu (ainda com dados de exemplo); o código da aba continua no projeto
+  hidden?: boolean
   requires?: "can_view_logs" | "can_register_items" | "can_manage_users" | "can_manage_labels"
   // categorias?: CategoriasEstoque[]
 }
@@ -56,14 +58,14 @@ export const navItems: NavItem[] = [
     // ]  
   },
   { id: "ferramentas", label: "Ferramentas", icon: Wrench, descricao: "Empréstimos e disponibilidade" },
-  { id: "orcamentos", label: "Orçamentos", icon: Wallet, descricao: "Gastos e verba anual" },
-  { id: "competicao", label: "Competição", icon: Trophy, descricao: "Checklist para abril" },
+  { id: "orcamentos", label: "Orçamentos", icon: Wallet, descricao: "Gastos e verba anual", hidden: true },
+  { id: "competicao", label: "Competição", icon: Trophy, descricao: "Checklist para abril", hidden: true },
   // { id: "estoque-visual", label: "Estoque Visual", icon: Boxes, descricao: "Parafusos, abraçadeiras (estimado)" },
   { id: "etiquetas", label: "Etiquetas", icon: Printer, descricao: "Impressão de etiquetas com QR code", requires: "can_manage_labels" },
-  { id: "logs", label: "Logs", icon: ScrollText, descricao: "Movimentações e auditoria", requires: "can_view_logs" },
+  { id: "logs", label: "Logs", icon: ScrollText, descricao: "Movimentações e auditoria", requires: "can_view_logs", hidden: true },
   { id: "usuarios", label: "Usuários", icon: Users, descricao: "Aprovação de cadastros e papéis", requires: "can_manage_users" },
 ]
 
 export function canAccess(item: NavItem, user: CurrentUser): boolean {
-  return !item.requires || user[item.requires]
+  return !item.hidden && (!item.requires || user[item.requires])
 }
