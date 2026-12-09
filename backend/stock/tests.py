@@ -840,3 +840,76 @@ class StockIntegrityTests(TestCase):
 
     def test_item_without_movements_can_be_deleted(self):
         self.assertEqual(self.client.delete(f"/api/itens/{self.item.pk}/").status_code, 204)
+
+
+class StockManagementTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.fixed_admin = CustomUser.objects.create_superuser("root@baja.com", "senha123", username="root")
+        self.admin = CustomUser.objects.create_user("admin@baja.com", "senha123", username="admin")
+        self.member = CustomUser.objects.create_user("membro@baja.com", "senha123", username="membro")
+        set_role(self.admin, ADMIN, acting_user=self.fixed_admin)
+        self.category = Category.objects.create(name="Mecânica", code_prefix="MO")
+        self.item = Item.objects.create(
+            item_type="MATERIAL", name="Chapa", category=self.category, qty=10, dimensions="1x1",
+        )
+        self.used = Item.objects.create(
+            item_type="MATERIAL", name="Tubo", category=self.category, qty=10, dimensions="1x1",
+        )
+        ItemMovement.objects.create(item=self.used, user=self.member, action="OUT", quantity=1)
+
+    def test_list_has_movement_count_and_active_filter(self):
+        self.client.force_authenticate(self.member)
+        Item.objects.filter(pk=self.item.pk).update(is_active=False)
+
+        everything = {i["name"]: i for i in self.client.get("/api/itens/").json()}
+        self.assertEqual(set(everything), {"Chapa", "Tubo"})
+        self.assertEqual(everything["Tubo"]["movement_count"], 1)
+        self.assertEqual(everything["Chapa"]["movement_count"], 0)
+
+        active = [i["name"] for i in self.client.get("/api/itens/", {"active": "true"}).json()]
+        inactive = [i["name"] for i in self.client.get("/api/itens/", {"active": "false"}).json()]
+        self.assertEqual(active, ["Tubo"])
+        self.assertEqual(inactive, ["Chapa"])
+
+    def test_only_admin_can_deactivate_and_reactivate(self):
+        url = f"/api/itens/{self.item.pk}/"
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.patch(url, {"is_active": False}, format="json").status_code, 403)
+
+        self.client.force_authenticate(self.admin)
+        self.assertFalse(self.client.patch(url, {"is_active": False}, format="json").json()["is_active"])
+        self.assertTrue(self.client.patch(url, {"is_active": True}, format="json").json()["is_active"])
+
+    def test_inactive_item_cannot_be_moved(self):
+        Item.objects.filter(pk=self.item.pk).update(is_active=False)
+        self.client.force_authenticate(self.member)
+        resp = self.client.post(
+            "/api/movimentacoes/", {"item": self.item.pk, "action": "IN", "quantity": 1}, format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("item", resp.json())
+
+    def test_quantity_cannot_be_edited_directly(self):
+        self.client.force_authenticate(self.admin)
+        url = f"/api/itens/{self.item.pk}/"
+        resp = self.client.patch(url, {"qty": 99}, format="json")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("qty", resp.json())
+        # reenviar o mesmo valor (formulário completo) continua valendo
+        self.assertEqual(self.client.patch(url, {"qty": 10, "name": "Chapa 2"}, format="json").status_code, 200)
+        self.item.refresh_from_db()
+        self.assertEqual((self.item.qty, self.item.name), (10, "Chapa 2"))
+
+    def test_quantity_is_still_set_when_creating(self):
+        self.client.force_authenticate(self.admin)
+        resp = self.client.post("/api/itens/", {
+            "item_type": "MATERIAL", "name": "Barra", "category": self.category.pk,
+            "dimensions": "1x1", "qty": 7,
+        }, format="json")
+        self.assertEqual((resp.status_code, resp.json()["qty"]), (201, 7))
+
+    def test_delete_only_without_movements(self):
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.delete(f"/api/itens/{self.used.pk}/").status_code, 409)
+        self.assertEqual(self.client.delete(f"/api/itens/{self.item.pk}/").status_code, 204)

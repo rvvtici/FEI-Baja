@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.db.models import ProtectedError
+from django.db.models import Count, ProtectedError
 from django.http import HttpResponse
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -109,7 +109,12 @@ class ItemViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated, DjangoModelPermissions]
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        queryset = super().get_queryset().annotate(movement_count=Count('itemmovement'))
+
+        # ?active=true / ?active=false; sem o parâmetro vêm todos
+        active_filter = self.request.query_params.get('active', '').strip().lower()
+        if active_filter in ('true', 'false'):
+            queryset = queryset.filter(is_active=active_filter == 'true')
 
         status_filter = self.request.query_params.get('status', None)
         if status_filter:

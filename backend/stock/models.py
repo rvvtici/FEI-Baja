@@ -71,6 +71,8 @@ class Item(models.Model):
     brand = models.CharField(max_length=50, blank=True, null=True)
     expiration = models.DateField(blank=True, null=True)
     dimensions = models.CharField(max_length=50, blank=True, null=True)
+    # Item inativo some das listas, mas o histórico dele continua
+    is_active = models.BooleanField(default=True)
 
     objects = ItemManager()
 

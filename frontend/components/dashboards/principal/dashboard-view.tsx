@@ -63,7 +63,7 @@ export function DashboardView() {
   const loadData = async () => {
       try {
         const [resItems, resMovimentacoes] = await Promise.all([
-          apiFetch('/api/itens/'),
+          apiFetch('/api/itens/?active=true'),
           apiFetch('/api/movimentacoes/'),
         ]);
 

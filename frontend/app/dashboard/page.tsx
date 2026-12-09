@@ -10,6 +10,7 @@ import { FerramentasView } from "@/components/dashboards/ferramentas/ferramentas
 import { LogsView } from "@/components/dashboards/logs/logs-view"
 import { LabelsView } from "@/components/dashboards/etiquetas/labels-view"
 import { UsersView } from "@/components/dashboards/usuarios/users-view"
+import { StockView } from "@/components/dashboards/estoque/stock-view"
 import { PlaceholderView } from "@/components/dashboards/placeholder-view"
 import { Button } from "@/components/ui/button"
 import { canAccess, navItems, type TabId } from "@/lib/navigation"
@@ -111,6 +112,8 @@ function DashboardPage() {
             <OrcamentosView />
           ) : active === "etiquetas" ? (
             <LabelsView />
+          ) : active === "estoque-geral" ? (
+            <StockView />
           ) : active === "usuarios" ? (
             <UsersView />
           ) : active === "logs" ? (

@@ -10,6 +10,8 @@ MAX_LABELS_PER_REQUEST = 500
 class ItemSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source='category.name', read_only=True)
     status = serializers.CharField(source='status_count', read_only=True)
+    # vem da anotação do ItemViewSet: só itens sem movimentação podem ser excluídos
+    movement_count = serializers.IntegerField(read_only=True, default=None)
 
     class Meta:
         model = Item
@@ -27,6 +29,8 @@ class ItemSerializer(serializers.ModelSerializer):
             'brand',
             'expiration',
             'dimensions',
+            'is_active',
+            'movement_count',
             ] # Campos que o next.js vai receber do backend
 
     # campo que cada tipo de item exige
@@ -40,6 +44,10 @@ class ItemSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         def current(field):
             return attrs[field] if field in attrs else getattr(self.instance, field, None)
+
+        # o estoque só muda por movimentação: o histórico precisa explicar cada unidade
+        if self.instance and 'qty' in attrs and attrs['qty'] != self.instance.qty:
+            raise serializers.ValidationError({'qty': ['A quantidade só pode ser alterada por uma movimentação']})
 
         # na edição, só confere o que está mudando: itens antigos sem tipo continuam editáveis
         type_fields = {'item_type', 'brand', 'expiration', 'dimensions'}
@@ -111,6 +119,8 @@ class ItemMovementSerializer(serializers.ModelSerializer):
         read_only_fields = ['user']  # definido no servidor a partir do usuário logado
 
     def validate(self, attrs):
+        if not attrs['item'].is_active:
+            raise serializers.ValidationError({'item': ['Este item está inativo e não pode ser movimentado']})
         # sem isso o erro do model.save() vira um 500
         if attrs['action'] == ItemMovement.ActionTypes.OUT and attrs['quantity'] > attrs['item'].qty:
             raise serializers.ValidationError(

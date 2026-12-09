@@ -87,7 +87,7 @@ export function LabelsView() {
       try {
         const [respTemplates, respItems] = await Promise.all([
           apiFetch("/api/etiquetas/modelos/"),
-          apiFetch("/api/itens/"),
+          apiFetch("/api/itens/?active=true"),
         ])
         if (!respTemplates.ok || !respItems.ok) {
           setLoadError(respTemplates.status === 403 ? NO_PERMISSION_MESSAGE : "Não foi possível carregar os dados.")

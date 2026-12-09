@@ -12,6 +12,9 @@ export interface Item {
     brand?: string;
     expiration?: string;
     dimensions?: string;
+    is_active?: boolean;
+    // vem da lista de itens: 0 = nunca foi movimentado, então pode ser excluído
+    movement_count?: number;
 }
 
 export interface CurrentUser {
