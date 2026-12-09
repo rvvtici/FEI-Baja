@@ -32,17 +32,19 @@ function DashboardPage() {
   const user = useCurrentUser()
   const [active, setActive] = useState<SelectId>("dashboard")
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
 
   const current = useMemo(() => navItems.find((n) => n.id === active)!, [active])
   const router = useRouter()
 
   const handleLogout = async () => {
+    setLogoutError(null)
     try {
       await logoutUser()
       router.replace("/login")
     } catch (e) {
       console.error("Não foi possível sair:", e)
-      alert("Erro ao fazer logout. Tente novamente.")
+      setLogoutError("Erro ao fazer logout. Tente novamente.")
     }
   }
 
@@ -80,6 +82,7 @@ function DashboardPage() {
             <Menu className="h-5 w-5" />
           </Button>
           <div className="min-w-0 flex-1">
+            {logoutError && <p role="alert" className="text-sm font-medium text-red-500">{logoutError}</p>}
             {/* <h1 className="truncate text-lg font-semibold leading-tight">{current.label}</h1>
             <p className="truncate text-sm text-muted-foreground">{current.descricao}</p> */}
           </div>

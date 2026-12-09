@@ -1,7 +1,9 @@
 from django.conf import settings
+from django.db.models import ProtectedError
 from django.http import HttpResponse
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import APIException
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -84,9 +86,25 @@ class LabelPdfView(APIView):
         return pdf_response(pdf, "etiquetas.pdf")
 
 
-class ItemViewSet(viewsets.ModelViewSet):
+class InUse(APIException):
+    status_code = status.HTTP_409_CONFLICT
+
+
+class ProtectedDestroyMixin:
+    # o banco recusa apagar o que tem vínculos: devolve a explicação em vez de um 500
+    protected_message = ""
+
+    def perform_destroy(self, instance):
+        try:
+            instance.delete()
+        except ProtectedError:
+            raise InUse(self.protected_message)
+
+
+class ItemViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
     queryset = Item.objects.all()
     serializer_class = ItemSerializer
+    protected_message = "Este item tem movimentações registradas e não pode ser excluído"
     # Read livre para todos usuários, restante do CRUD exige Admin
     permission_classes = [IsAuthenticated, DjangoModelPermissions]
 
@@ -119,8 +137,9 @@ class ItemMovementViewSet(
         serializer.save(user=self.request.user)
 
 
-class CategoryViewSet(viewsets.ModelViewSet):
+class CategoryViewSet(ProtectedDestroyMixin, viewsets.ModelViewSet):
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
+    protected_message = "Esta categoria tem itens ou subcategorias e não pode ser excluída"
     # Read livre para todos usuários, restante do CRUD exige Admin
     permission_classes = [IsAuthenticated, DjangoModelPermissions]

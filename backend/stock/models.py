@@ -27,7 +27,7 @@ def normalize_item_code(value):
 class Category(models.Model):
     name = models.CharField(max_length=50)
     code_prefix =  models.CharField(max_length=3, help_text="Ex: MO, CT, ELT")
-    parent = models.ForeignKey('self', on_delete=models.CASCADE, null=True, blank=True)
+    parent = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True)
 
     def clean(self):
         super().clean()
@@ -62,7 +62,7 @@ class Item(models.Model):
     item_type = models.CharField(max_length=10, choices=ItemTypes.choices)
     name = models.CharField(max_length=100)
     code = models.CharField(max_length=20, unique=True, blank=True)
-    category = models.ForeignKey(Category, on_delete=models.CASCADE)
+    category = models.ForeignKey(Category, on_delete=models.PROTECT)
 
     qty = models.PositiveIntegerField(default=0)
     minimum_qty = models.IntegerField(default=0)
@@ -137,11 +137,11 @@ class ItemMovement(models.Model):
         RETURN = 'RETURN', 'Devolução de Empréstimo'
         MAINTENANCE = 'MAINTENANCE', 'Manutenção'
 
-    item = models.ForeignKey(Item, on_delete=models.CASCADE)
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    item = models.ForeignKey(Item, on_delete=models.PROTECT)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     action = models.CharField(max_length=3, choices=ActionTypes.choices)
     reason = models.CharField(max_length=20, choices=Reasons.choices, default=Reasons.USAGE)
-    quantity = models.IntegerField()
+    quantity = models.IntegerField(validators=[MinValueValidator(1)])
     observations = models.TextField(blank=True, null=True)
     date = models.DateTimeField(auto_now_add=True)
 
@@ -149,7 +149,7 @@ class ItemMovement(models.Model):
         permissions = [("view_logs", "Pode ver os logs de movimentação")]
 
     def clean(self):
-        if self.action == self.ActionTypes.OUT and self.quantity > self.item.qty:
+        if self.action == self.ActionTypes.OUT and self.quantity and self.quantity > self.item.qty:
             raise ValidationError("Não é possível realizar a retirada, pois a quantidade solicitada é maior do que a presente")
 
     #Função save() sobrescrita para atualizar o estoque do item automaticamente após uma movimentação

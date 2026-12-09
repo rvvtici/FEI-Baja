@@ -22,8 +22,41 @@ class ItemSerializer(serializers.ModelSerializer):
             'qty', 
             'minimum_qty', 
             'barcode', 
-            'status'
+            'status',
+            'item_type',
+            'brand',
+            'expiration',
+            'dimensions',
             ] # Campos que o next.js vai receber do backend
+
+    # campo que cada tipo de item exige
+    REQUIRED_BY_TYPE = {
+        Item.ItemTypes.TOOL: ('brand', 'A ferramenta precisa de uma marca'),
+        Item.ItemTypes.CONSUMABLE: ('expiration', 'O consumível precisa de uma data de validade'),
+        Item.ItemTypes.MATERIAL: ('dimensions', 'O material precisa de dimensões'),
+    }
+
+    # O DRF não chama o Item.clean(): as regras dele precisam ser repetidas aqui
+    def validate(self, attrs):
+        def current(field):
+            return attrs[field] if field in attrs else getattr(self.instance, field, None)
+
+        # na edição, só confere o que está mudando: itens antigos sem tipo continuam editáveis
+        type_fields = {'item_type', 'brand', 'expiration', 'dimensions'}
+        if not self.instance or type_fields & attrs.keys():
+            required = self.REQUIRED_BY_TYPE.get(current('item_type'))
+            if required and not current(required[0]):
+                raise serializers.ValidationError({required[0]: [required[1]]})
+
+        if not self.instance or {'name', 'category'} & attrs.keys():
+            duplicate = Item.objects.filter(category=current('category'), name__iexact=current('name'))
+            if self.instance:
+                duplicate = duplicate.exclude(pk=self.instance.pk)
+            if duplicate.exists():
+                raise serializers.ValidationError(
+                    {'name': [f"Já existe um item com o nome '{current('name')}' nesta categoria"]}
+                )
+        return attrs
 
     def validate_code(self, value):
         current = self.instance.code if self.instance else ''
@@ -76,6 +109,14 @@ class ItemMovementSerializer(serializers.ModelSerializer):
             'date'
         ]
         read_only_fields = ['user']  # definido no servidor a partir do usuário logado
+
+    def validate(self, attrs):
+        # sem isso o erro do model.save() vira um 500
+        if attrs['action'] == ItemMovement.ActionTypes.OUT and attrs['quantity'] > attrs['item'].qty:
+            raise serializers.ValidationError(
+                {'quantity': [f"Estoque insuficiente: há {attrs['item'].qty} disponível(is)"]}
+            )
+        return attrs
 
 class LabelSheetTemplateSerializer(serializers.ModelSerializer):
     labels_per_sheet = serializers.IntegerField(read_only=True)

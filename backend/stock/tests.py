@@ -772,3 +772,71 @@ class LabelPdfTests(TestCase):
         resp = self.post()
         self.assertEqual(resp.status_code, 503)
         self.assertIn("FRONTEND_URL", resp.json()["error"])
+
+
+class StockIntegrityTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin = CustomUser.objects.create_superuser("root@baja.com", "senha123", username="root")
+        self.client.force_authenticate(self.admin)
+        self.category = Category.objects.create(name="Mecânica", code_prefix="MO")
+        self.item = Item.objects.create(
+            item_type="MATERIAL", name="Chapa", category=self.category, qty=10, dimensions="1x1",
+        )
+
+    def create_item(self, **fields):
+        return self.client.post("/api/itens/", {"category": self.category.pk, "name": "Novo", **fields}, format="json")
+
+    def move(self, action, quantity):
+        return self.client.post(
+            "/api/movimentacoes/", {"item": self.item.pk, "action": action, "quantity": quantity}, format="json",
+        )
+
+    def test_type_fields_are_saved(self):
+        cases = [
+            ("TOOL", "brand", "Gedore"),
+            ("CONSUMABLE", "expiration", "2027-05-01"),
+            ("MATERIAL", "dimensions", "2x2"),
+        ]
+        for item_type, field, value in cases:
+            with self.subTest(item_type=item_type):
+                resp = self.create_item(name=item_type, item_type=item_type, **{field: value})
+                self.assertEqual(resp.status_code, 201)
+                item = Item.objects.get(pk=resp.json()["id"])
+                self.assertEqual(item.item_type, item_type)
+                self.assertEqual(str(getattr(item, field)), value)
+
+    def test_type_rules_are_enforced(self):
+        self.assertIn("item_type", self.create_item().json())
+        for item_type, field in (("TOOL", "brand"), ("CONSUMABLE", "expiration"), ("MATERIAL", "dimensions")):
+            with self.subTest(item_type=item_type):
+                resp = self.create_item(item_type=item_type)
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn(field, resp.json())
+        resp = self.create_item(name="CHAPA", item_type="MATERIAL", dimensions="1x1")
+        self.assertIn("name", resp.json())
+
+    def test_old_item_without_type_can_still_be_renamed(self):
+        Item.objects.filter(pk=self.item.pk).update(item_type="")
+        resp = self.client.patch(f"/api/itens/{self.item.pk}/", {"name": "Chapa 2"}, format="json")
+        self.assertEqual(resp.status_code, 200)
+
+    def test_invalid_movements_return_400_and_keep_stock(self):
+        for action, quantity in (("OUT", -10), ("IN", -1), ("IN", 0), ("OUT", 11)):
+            with self.subTest(action=action, quantity=quantity):
+                resp = self.move(action, quantity)
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn("quantity", resp.json())
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.qty, 10)
+        self.assertEqual(ItemMovement.objects.count(), 0)
+        self.assertEqual(self.move("OUT", 10).status_code, 201)
+
+    def test_history_is_not_deleted_in_cascade(self):
+        self.assertEqual(self.client.delete(f"/api/categorias/{self.category.pk}/").status_code, 409)
+        self.move("OUT", 1)
+        self.assertEqual(self.client.delete(f"/api/itens/{self.item.pk}/").status_code, 409)
+        self.assertEqual(ItemMovement.objects.count(), 1)
+
+    def test_item_without_movements_can_be_deleted(self):
+        self.assertEqual(self.client.delete(f"/api/itens/{self.item.pk}/").status_code, 204)

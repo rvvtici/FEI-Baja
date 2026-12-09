@@ -40,3 +40,13 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   if (resp.status === 401) redirectToLogin()
   return resp
 }
+
+// O DRF devolve { campo: ["mensagem"] } ou { detail: "mensagem" }
+export async function apiErrorMessage(resp: Response, fallback: string): Promise<string> {
+  try {
+    const messages = Object.values(await resp.json()).flat().filter((m) => typeof m === "string")
+    return messages.join(" ") || fallback
+  } catch {
+    return fallback
+  }
+}

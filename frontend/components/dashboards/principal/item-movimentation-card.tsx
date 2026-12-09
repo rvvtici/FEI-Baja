@@ -9,6 +9,7 @@ import { apiFetch } from "@/lib/api"
 import { findItemByCode, itemLookupPath, itemQrUrl, parseScannedCode, siteUrl } from "@/lib/item-code"
 import { NO_PERMISSION_MESSAGE } from "@/components/no-permission"
 import { useCurrentUser } from "@/components/auth-guard"
+import { apiErrorMessage } from "@/lib/api"
 
 interface ItemMovementDashboard {
   action: 'IN' | 'OUT';
@@ -36,9 +37,12 @@ export function ItemMovimentForm({ scannedItem, onSuccessSave }: ItemMovementFor
  
   const [selectedItem, setSelectedItem] = useState<Item | null>(scannedItem || null)
 
+  const [error, setError] = useState<string | null>(null)
+
   useEffect(() => {
     if(scannedItem !== undefined){
         setSelectedItem(scannedItem)
+        setError(null)
         reset({ action: 'OUT', reason: 'USAGE', quantity: 1, observations: '' })
     }
   }, [scannedItem, reset])
@@ -49,6 +53,7 @@ export function ItemMovimentForm({ scannedItem, onSuccessSave }: ItemMovementFor
 
   const onSubmit = async (data: ItemMovementDashboard) => {
     if (!selectedItem) return
+    setError(null)
 
 
     try {
@@ -72,17 +77,17 @@ export function ItemMovimentForm({ scannedItem, onSuccessSave }: ItemMovementFor
 
 
       if (resp.status === 403) {
-        alert(NO_PERMISSION_MESSAGE)
+        setError(NO_PERMISSION_MESSAGE)
       } else if(resp.ok){
         reset()
         if (!scannedItem) setSelectedItem(null)
         onSuccessSave()
       } else {
-        const errorData = await resp.json()
-        alert(`O Django recusou os dados!\n\nMotivo detalhado:\n${JSON.stringify(errorData, null, 2)}`)
+        setError(await apiErrorMessage(resp, "Não foi possível registrar a movimentação."))
       }
     } catch(error){
       console.error('Erro de conexão ao criar movimentação:', error)
+      setError("Erro de rede. Tente novamente.")
     }
   }
 
@@ -102,21 +107,24 @@ export function ItemMovimentForm({ scannedItem, onSuccessSave }: ItemMovementFor
                 e.preventDefault()
                 const codigoDigitado = parseScannedCode(e.currentTarget.value)
                 if (!codigoDigitado) return
+                setError(null)
                 try {
                   const resp = await apiFetch(itemLookupPath(codigoDigitado))
                   if (resp.ok) {
                     const peca = findItemByCode(await resp.json(), codigoDigitado)
                     if (peca) setSelectedItem(peca)
-                    else alert("Nenhuma peça encontrada com esse código.")
+                    else setError("Nenhuma peça encontrada com esse código.")
                   } else {
-                    alert("Erro de comunicação com o servidor.")
+                    setError("Erro de comunicação com o servidor.")
                   }
                 } catch (error) {
                   console.error("Erro na busca:", error)
+                  setError("Erro de rede. Tente novamente.")
                 }
               }
             }}
           />
+          {error && <p role="alert" className="mt-2 text-sm font-medium text-red-500">{error}</p>}
         </div>
       )}
 
@@ -131,7 +139,10 @@ export function ItemMovimentForm({ scannedItem, onSuccessSave }: ItemMovementFor
             {!scannedItem && (
               <button
                 type="button"
-                onClick={() => setSelectedItem(null)}
+                onClick={() => {
+                  setSelectedItem(null)
+                  setError(null)
+                }}
                 className="text-xs font-semibold text-destructive hover:underline"
               >
                 Trocar peça
@@ -295,6 +306,8 @@ export function ItemMovimentForm({ scannedItem, onSuccessSave }: ItemMovementFor
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:ring-2 focus:ring-primary outline-none"
             />
           </div>
+
+          {error && <p role="alert" className="text-center text-sm font-medium text-red-500">{error}</p>}
 
           <button
             type="submit"

@@ -26,6 +26,7 @@ import { QRCode } from "react-qr-code"
 import { apiFetch } from "@/lib/api"
 import { useCurrentUser } from "@/components/auth-guard"
 import { NO_PERMISSION_MESSAGE } from "@/components/no-permission"
+import { apiErrorMessage } from "@/lib/api"
 
 type ItemDashboard = Pick<Item, "id" | "name"  | "code" | "status" | "qty" | "minimum_qty" | "category_name">
 type NewItemFormData = Omit<Item, "id" | "status" | "category_name">
@@ -277,7 +278,13 @@ const SaveItem = async (data: NewItemFormData) => {
   try {
     const resp = await apiFetch('/api/itens/', {
       method: 'POST',
-      body: JSON.stringify(data), // Transforma tudo digitado em JSON
+      // só vai o campo do tipo escolhido: os escondidos podem ter sobrado de outra seleção
+      body: JSON.stringify({
+        ...data,
+        brand: data.item_type === 'TOOL' ? data.brand : null,
+        expiration: data.item_type === 'CONSUMABLE' ? data.expiration : null,
+        dimensions: data.item_type === 'MATERIAL' ? data.dimensions : null,
+      }),
     })
 
     if (resp.status === 403) {
@@ -289,9 +296,12 @@ const SaveItem = async (data: NewItemFormData) => {
       reset()
       fetchCategories()
 
+    } else {
+      setSaveError(await apiErrorMessage(resp, "Não foi possível salvar o item."))
     }
   } catch (error) {
     console.error('Erro ao criar item:', error)
+    setSaveError("Erro de rede. Tente novamente.")
   }
 }
 
