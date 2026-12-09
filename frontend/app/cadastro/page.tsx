@@ -2,8 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { GeistSans } from "geist/font/sans";
-import Image from 'next/image';
+import { AuthShell } from "@/components/auth-shell"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { registerUser } from "../../utils/auth";
@@ -89,6 +88,8 @@ export default function Cadastro() {
         if (!data.email && !data.username && !data.password) {
           setErroGeral("Dados inválidos. Confira os campos.");
         }
+      } else if (err.response?.status === 429) {
+        setErroGeral("Muitos cadastros em pouco tempo. Tente novamente mais tarde.");
       } else if (!err.response) {
         setErroGeral("Não foi possível conectar ao servidor. Tente novamente.");
       } else {
@@ -100,26 +101,16 @@ export default function Cadastro() {
   };
 
   return (
-    <main className={`${GeistSans.className} antialiased flex min-h-screen flex-col
-      items-center justify-center bg-black/95 text-white`}>
+    <AuthShell>
 
-      <Image
-        src="/fei-baja.png"
-        width={100}
-        height={100}
-        className="block p-[1px]"
-        alt="Logo FEI Baja"
-        loading="eager"
-      />
-
-      <div className="mb-2">
+      <div className="mb-2 text-center">
         <h1 className="text-center text-2xl font-bold">Cadastro</h1>
         <h2 className="m-0">Estoque: FEI Baja</h2>
       </div>
 
 
 
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col items-end gap-2">
+      <form onSubmit={handleSubmit} noValidate className="flex w-full flex-col items-end gap-2">
         
          <div className="grid w-full grid-cols-2 gap-2">
     <div>
@@ -196,6 +187,6 @@ export default function Cadastro() {
       <a href="/login" className='text-[11px] m-1 text-muted-foreground text-right underline'>
         <p>Já possui conta? Acesse o login aqui</p>
       </a>
-    </main>
+    </AuthShell>
   );
 }

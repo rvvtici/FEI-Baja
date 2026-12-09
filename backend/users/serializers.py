@@ -9,6 +9,20 @@ from .models import CustomUser
 from .roles import ROLES
 
 
+def validate_username_without_at(value):
+    # o login aceita e-mail ou usuário: um usuário com @ poderia se passar por e-mail
+    if "@" in value:
+        raise serializers.ValidationError("O username não pode conter @")
+    return value
+
+
+def check_password_strength(password, user, field):
+    try:
+        validate_password(password, user)
+    except ValidationError as e:
+        raise serializers.ValidationError({field: e.messages})
+
+
 class CustomUserSerializer(ModelSerializer):
     role = serializers.CharField(read_only=True)
     is_fixed_admin = serializers.BooleanField(source="is_superuser", read_only=True)
@@ -22,7 +36,12 @@ class CustomUserSerializer(ModelSerializer):
         fields = (
             "id", "email", "username", "first_name", "last_name", "role", "is_fixed_admin",
             "can_register_items", "can_view_logs", "can_manage_users", "can_manage_labels",
+            "must_change_password",
         )
+        read_only_fields = ("must_change_password",)
+
+    def validate_username(self, value):
+        return validate_username_without_at(value)
 
     def get_can_manage_labels(self, obj):
         return obj.has_perm("stock.manage_labels")
@@ -61,17 +80,12 @@ class RegisterUserSerializer(ModelSerializer):
             "last_name": {"required": True, "allow_blank": False},
         }
     def validate_username(self, value):
-        if "@" in value:
-            raise serializers.ValidationError("O username não pode conter @")
-        return value
+        return validate_username_without_at(value)
 
     def validate(self, data):
         # passa o usuário (ainda não salvo) para recusar senha parecida com os dados dele
         user = CustomUser(**{k: v for k, v in data.items() if k != "password"})
-        try:
-            validate_password(data["password"], user)
-        except ValidationError as e:
-            raise serializers.ValidationError({"password": e.messages})
+        check_password_strength(data["password"], user, "password")
         return data
 
     def create(self, validated_data):
@@ -97,4 +111,18 @@ class LoginUserSerializer(serializers.Serializer):
                 )
             raise serializers.ValidationError("Credenciais incorretas")
         data["user"] = user
+        return data
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, data):
+        user = self.context["request"].user
+        if not user.check_password(data["current_password"]):
+            raise serializers.ValidationError({"current_password": ["Senha atual incorreta"]})
+        if data["new_password"] == data["current_password"]:
+            raise serializers.ValidationError({"new_password": ["A nova senha deve ser diferente da atual"]})
+        check_password_strength(data["new_password"], user, "new_password")
         return data

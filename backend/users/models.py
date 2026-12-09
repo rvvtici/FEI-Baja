@@ -21,6 +21,9 @@ class CustomUser(AbstractUser):
     class Meta(AbstractUser.Meta):
         permissions = [("manage_users", "Pode alterar o papel dos usuários")]
 
+    # senha provisória definida por um admin: precisa ser trocada antes de usar o sistema
+    must_change_password = models.BooleanField("precisa trocar a senha", default=False)
+
     def save(self, *args, **kwargs):
         # quem foi ativado (inclusive pelo Django admin) deixa de ser pendente
         if self.is_active:

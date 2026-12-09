@@ -3,6 +3,7 @@ from django.contrib.auth.management import create_permissions
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils.crypto import get_random_string
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 # Admin fixo (superuser) não pode ter o papel alterado. O papel dele é sempre Admin.
@@ -70,6 +71,29 @@ def _require_status(user, *allowed):
         raise AccountChangeRefused("Ação não permitida para a situação atual desta conta")
 
 
+def end_sessions(user):
+    for token in OutstandingToken.objects.filter(user=user):
+        BlacklistedToken.objects.get_or_create(token=token)
+
+
+def reset_password(user, acting_user):
+    """Define uma senha provisória e a devolve, para o admin repassar ao usuário."""
+    if user.is_superuser:
+        raise AccountChangeRefused("A senha do Admin fixo só pode ser redefinida pelo Django admin")
+    if user.pk == acting_user.pk:
+        raise AccountChangeRefused("Para a própria conta, use a opção de alterar senha")
+    _require_status(user, "active")
+
+    # sem caracteres que se confundem (0/O, 1/l/I), porque a senha é repassada à mão
+    password = get_random_string(12, "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+    with transaction.atomic():
+        user.set_password(password)
+        user.must_change_password = True
+        user.save()
+        end_sessions(user)
+    return password
+
+
 def approve_user(user):
     _require_status(user, "pending")
     user.is_active = True
@@ -94,8 +118,7 @@ def deactivate_user(user, acting_user):
         user.is_active = False
         user.save()
         # encerra as sessões, para não voltarem a valer numa reativação
-        for token in OutstandingToken.objects.filter(user=user):
-            BlacklistedToken.objects.get_or_create(token=token)
+        end_sessions(user)
 
 
 def reactivate_user(user):

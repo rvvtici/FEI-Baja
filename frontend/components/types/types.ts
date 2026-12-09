@@ -26,6 +26,7 @@ export interface CurrentUser {
     can_view_logs: boolean;
     can_manage_users: boolean;
     can_manage_labels: boolean;
+    must_change_password: boolean;
 }
 
 // linha de GET /api/users/ (só Admin)

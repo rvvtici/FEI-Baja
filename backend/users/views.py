@@ -13,7 +13,7 @@ from .models import CustomUser
 from .permissions import CanManageUsers
 from .roles import (
     AccountChangeRefused, RoleChangeRefused, approve_user, deactivate_user, reactivate_user,
-    reject_user, set_role,
+    end_sessions, reject_user, reset_password, set_role,
 )
 from .serializers import (
     CustomUserSerializer,
@@ -21,7 +21,9 @@ from .serializers import (
     LoginUserSerializer,
     UserListSerializer,
     UserRoleSerializer,
+    ChangePasswordSerializer,
 )
+from .throttles import LoginThrottle, RegisterThrottle
 
 ACCESS_MAX_AGE = 60 * 5
 REFRESH_MAX_AGE = 60 * 60 * 24 * 30
@@ -51,6 +53,41 @@ def _access_from_refresh(refresh):
     return str(access)
 
 
+def _set_session_cookies(response, user):
+    refresh = RefreshToken.for_user(user)
+    response.set_cookie("access_token", _access_from_refresh(refresh), max_age=ACCESS_MAX_AGE, **_cookie_kwargs())
+    response.set_cookie("refresh_token", str(refresh), max_age=REFRESH_MAX_AGE, **_cookie_kwargs())
+    return response
+
+
+class ChangePasswordView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+
+        user = request.user
+        user.set_password(serializer.validated_data["new_password"])
+        user.must_change_password = False
+        user.save()
+        # derruba as outras sessões e abre uma nova para quem acabou de trocar
+        end_sessions(user)
+        return _set_session_cookies(Response({"message": "senha alterada"}), user)
+
+
+class UserPasswordResetView(APIView):
+    permission_classes = (IsAuthenticated, CanManageUsers)
+
+    def post(self, request, pk):
+        user = get_object_or_404(CustomUser, pk=pk)
+        try:
+            password = reset_password(user, acting_user=request.user)
+        except AccountChangeRefused as e:
+            return Response({"error": str(e)}, status=status.HTTP_403_FORBIDDEN)
+        return Response({"temporary_password": password})
+
+
 class UserInfoView(RetrieveUpdateAPIView):
     permission_classes = (IsAuthenticated,)
     serializer_class = CustomUserSerializer
@@ -63,26 +100,23 @@ class UserRegistrationView(CreateAPIView):
     serializer_class = RegisterUserSerializer
     permission_classes = (AllowAny,)
     authentication_classes = ()
+    throttle_classes = (RegisterThrottle,)
 
 class LoginView(APIView):
     permission_classes = (AllowAny,)
     authentication_classes = ()
+    throttle_classes = (LoginThrottle,)
 
     def post(self, request):
         serializer = LoginUserSerializer(data=request.data, context={"request": request})
 
         if serializer.is_valid():
             user = serializer.validated_data["user"]
-            refresh = RefreshToken.for_user(user)
-            access_token = _access_from_refresh(refresh)  
-
             response = Response(
                 {"user": CustomUserSerializer(user).data},
                 status=status.HTTP_200_OK,
             )
-            response.set_cookie("access_token", access_token, max_age=ACCESS_MAX_AGE, **_cookie_kwargs())
-            response.set_cookie("refresh_token", str(refresh), max_age=REFRESH_MAX_AGE, **_cookie_kwargs())
-            return response
+            return _set_session_cookies(response, user)
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

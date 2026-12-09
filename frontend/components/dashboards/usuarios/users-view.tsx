@@ -25,7 +25,7 @@ type Status = ManagedUser["status"]
 
 type Action = {
   user: ManagedUser
-  path: "approve" | "reject" | "deactivate" | "reactivate" | "role"
+  path: "approve" | "reject" | "deactivate" | "reactivate" | "role" | "reset-password"
   role?: ManagedUser["role"]
 }
 
@@ -43,6 +43,7 @@ export function UsersView() {
   const [search, setSearch] = useState("")
   const [busyId, setBusyId] = useState<number | null>(null)
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+  const [temporary, setTemporary] = useState<{ user: ManagedUser; password: string } | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -76,6 +77,8 @@ export function UsersView() {
       if (!resp.ok) {
         const data = await resp.json().catch(() => null)
         setError(data?.error ?? "Não foi possível concluir a ação.")
+      } else if (path === "reset-password") {
+        setTemporary({ user, password: (await resp.json()).temporary_password })
       }
       // recarrega também no erro: outro admin pode ter mudado a conta nesse meio tempo
       await load()
@@ -206,6 +209,17 @@ export function UsersView() {
                             Tornar {nextRole}
                           </Button>
                           <Button
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => setConfirmation({
+                              user, path: "reset-password",
+                              title: "Redefinir senha",
+                              description: `Será gerada uma senha provisória para ${fullName(user)}, que terá de trocá-la no próximo acesso. As sessões abertas serão encerradas.`,
+                            })}
+                          >
+                            Redefinir senha
+                          </Button>
+                          <Button
                             variant="destructive"
                             disabled={busy}
                             onClick={() => setConfirmation({
@@ -232,6 +246,26 @@ export function UsersView() {
           )}
         </CardContent>
       </Card>
+
+      {/* só fecha pelo botão: a senha não pode ser vista de novo */}
+      <Dialog open={temporary !== null}>
+        {temporary && (
+          <DialogContent showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>Senha provisória</DialogTitle>
+              <DialogDescription>
+                Envie esta senha para {fullName(temporary.user)}. Ela não será mostrada novamente.
+              </DialogDescription>
+            </DialogHeader>
+            <p className="select-all rounded-lg bg-muted px-4 py-3 text-center font-mono text-lg">
+              {temporary.password}
+            </p>
+            <DialogFooter>
+              <Button onClick={() => setTemporary(null)}>Já anotei</Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
 
       <Dialog open={confirmation !== null} onOpenChange={(open) => !open && setConfirmation(null)}>
         {confirmation && (

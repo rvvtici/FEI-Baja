@@ -56,6 +56,7 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',
+    'users.middleware.ApiOriginCheckMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -150,6 +151,13 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    # contagem em memória: vale porque o gunicorn roda com 1 worker
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '10/min',
+        'register': '30/hour',
+    },
+    # a Railway fica na frente como proxy: o IP real é o último do X-Forwarded-For
+    'NUM_PROXIES': 1,
 }
 
 CORS_ALLOWED_ORIGINS = [

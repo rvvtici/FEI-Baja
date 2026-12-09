@@ -31,7 +31,7 @@ class CustomUserAdmin(UserAdmin):
             ),
         }),
     )
-    fieldsets = UserAdmin.fieldsets + (("Cadastro", {"fields": ("is_pending",)}),)
+    fieldsets = UserAdmin.fieldsets + (("Cadastro", {"fields": ("is_pending", "must_change_password")}),)
     list_display = ("email", "username", "first_name", "last_name", "is_active", "is_pending", "is_staff")
     list_filter = UserAdmin.list_filter + ("is_pending",)
     ordering = ("email",)

@@ -1,8 +1,8 @@
 from django.urls import path
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from .views import (
     UserInfoView, UserRegistrationView, LogoutView, LoginView, CookieTokenRefreshView,
     UserListView, UserRoleUpdateView, UserAccountActionView,
+    ChangePasswordView, UserPasswordResetView,
 )
 
 urlpatterns = [
@@ -12,6 +12,8 @@ urlpatterns = [
         path(f"<int:pk>/{name}/", UserAccountActionView.as_view(account_action=name), name=f"user-{name}")
         for name in ("approve", "reject", "deactivate", "reactivate")
     ],
+    path("<int:pk>/reset-password/", UserPasswordResetView.as_view(), name="user-reset-password"),
+    path("change-password/", ChangePasswordView.as_view(), name="change-password"),
     path("user-info/", UserInfoView.as_view(), name="user-info"),
     path("register/", UserRegistrationView.as_view(), name="register-user"),
     path("token/refresh/", CookieTokenRefreshView.as_view(), name="token-refresh"),

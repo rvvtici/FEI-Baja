@@ -1,4 +1,5 @@
 from django.contrib.auth.models import Group
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -229,3 +230,94 @@ class ApprovalTests(TestCase):
         user.is_active = True
         user.save()
         self.assertFalse(user.is_pending)
+
+
+class SecurityTests(TestCase):
+    PASSWORD = "Chassi-Tubular-42"
+    NEW_PASSWORD = "Suspensao-Dianteira-7"
+
+    def setUp(self):
+        cache.clear()  # zera os contadores de tentativas
+        self.fixed_admin = CustomUser.objects.create_superuser("root@baja.com", self.PASSWORD, username="root")
+        self.admin = CustomUser.objects.create_user("admin@baja.com", self.PASSWORD, username="admin")
+        self.member = CustomUser.objects.create_user("membro@baja.com", self.PASSWORD, username="membro")
+        set_role(self.admin, ADMIN, acting_user=self.fixed_admin)
+
+    def session(self, identifier="membro", password=PASSWORD):
+        client = APIClient()
+        resp = client.post("/api/users/login/", {"identifier": identifier, "password": password})
+        self.assertEqual(resp.status_code, 200)
+        return client
+
+    def reset(self, user, as_user=None):
+        client = APIClient()
+        client.force_authenticate(as_user or self.admin)
+        return client.post(f"/api/users/{user.pk}/reset-password/")
+
+    def test_writes_from_another_origin_are_refused(self):
+        client = self.session()
+        body = {"current_password": self.PASSWORD, "new_password": self.NEW_PASSWORD}
+        for origin in ("https://site-malicioso.example", "null"):
+            with self.subTest(origin=origin):
+                resp = client.post("/api/users/change-password/", body, HTTP_ORIGIN=origin)
+                self.assertEqual(resp.status_code, 403)
+        self.assertEqual(client.post("/api/users/logout/", HTTP_ORIGIN="https://x.example").status_code, 403)
+        # o front e a própria API continuam passando
+        for origin in ("https://feibaja.vercel.app", "http://testserver"):
+            with self.subTest(origin=origin):
+                self.assertEqual(client.post("/api/users/token/refresh/", HTTP_ORIGIN=origin).status_code, 200)
+
+    def test_change_password_ends_other_sessions_only(self):
+        here, other = self.session(), self.session()
+        resp = here.post("/api/users/change-password/", {
+            "current_password": self.PASSWORD, "new_password": self.NEW_PASSWORD,
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(here.get("/api/users/user-info/").status_code, 200)
+        self.assertEqual(other.get("/api/users/user-info/").status_code, 401)
+        self.session(password=self.NEW_PASSWORD)
+
+    def test_change_password_refusals(self):
+        client = self.session()
+        cases = [
+            ("errada-123456", self.NEW_PASSWORD, "current_password"),
+            (self.PASSWORD, self.PASSWORD, "new_password"),
+            (self.PASSWORD, "12345678", "new_password"),
+        ]
+        for current, new, field in cases:
+            with self.subTest(new=new, field=field):
+                resp = client.post("/api/users/change-password/", {"current_password": current, "new_password": new})
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn(field, resp.json())
+
+    def test_reset_password_forces_change(self):
+        old_session = self.session()
+        temporary = self.reset(self.member).json()["temporary_password"]
+        self.assertEqual(old_session.get("/api/users/user-info/").status_code, 401)
+
+        client = self.session(password=temporary)
+        self.assertTrue(client.get("/api/users/user-info/").json()["must_change_password"])
+        self.assertEqual(client.get("/api/itens/").status_code, 403)
+
+        resp = client.post("/api/users/change-password/", {
+            "current_password": temporary, "new_password": self.NEW_PASSWORD,
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(client.get("/api/itens/").status_code, 200)
+
+    def test_reset_password_refusals(self):
+        self.assertEqual(self.reset(self.fixed_admin).status_code, 403)
+        self.assertEqual(self.reset(self.admin).status_code, 403)
+        self.assertEqual(self.reset(self.admin, as_user=self.member).status_code, 403)
+
+    def test_username_with_at_is_refused_on_profile_edit(self):
+        resp = self.session().patch("/api/users/user-info/", {"username": "admin@baja.com"})
+        self.assertEqual(resp.status_code, 400)
+
+    def test_login_is_throttled_per_account(self):
+        client = APIClient()
+        for _ in range(10):
+            client.post("/api/users/login/", {"identifier": "membro", "password": "errada-123456"})
+        resp = client.post("/api/users/login/", {"identifier": "MEMBRO", "password": self.PASSWORD})
+        self.assertEqual(resp.status_code, 429)
+        self.session("admin")  # as outras contas não são afetadas

@@ -1,6 +1,11 @@
+from rest_framework.exceptions import PermissionDenied
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
+
+
+# o que continua liberado para quem está com senha provisória
+ALLOWED_WITH_TEMPORARY_PASSWORD = ("/api/users/user-info/", "/api/users/change-password/")
 
 
 class CookieJWTAuthentication(JWTAuthentication):
@@ -19,4 +24,6 @@ class CookieJWTAuthentication(JWTAuthentication):
             raise AuthenticationFailed("session was logged out")
 
         user = self.get_user(validated_token)
+        if user.must_change_password and request.path not in ALLOWED_WITH_TEMPORARY_PASSWORD:
+            raise PermissionDenied("Troque a senha provisória para continuar")
         return user, validated_token

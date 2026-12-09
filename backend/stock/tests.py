@@ -81,11 +81,11 @@ class AccessTests(TestCase):
         request = APIRequestFactory().get("/logs/")
         self.assertEqual(LogsProbeView.as_view()(request).status_code, 401)
 
-    def test_simplejwt_token_endpoints_stay_public(self):
-        resp = self.client.post("/api/token/", {"email": "membro@baja.com", "password": "senha123"})
-        self.assertEqual(resp.status_code, 200)
-        resp = self.client.post("/api/token/refresh/", {"refresh": resp.json()["refresh"]})
-        self.assertEqual(resp.status_code, 200)
+    def test_simplejwt_token_endpoints_are_gone(self):
+        # o login é só por cookie, em /api/users/login/
+        for url in ("/api/token/", "/api/token/refresh/"):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.post(url, {}).status_code, 404)
 
     def test_public_auth_endpoints_work_without_session(self):
         resp = self.client.post("/api/users/register/", {

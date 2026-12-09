@@ -2,8 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { GeistSans } from "geist/font/sans";
-import Image from 'next/image';
+import { AuthShell } from "@/components/auth-shell"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { loginUser } from "../../utils/auth";
@@ -80,6 +79,8 @@ export default function Login() {
       const status = err.response?.status;
       if (err.response?.data?.pending) {
         router.push("/aguardando-aprovacao");
+      } else if (status === 429) {
+        setErroGeral("Muitas tentativas. Aguarde um minuto e tente novamente.");
       } else if (status === 400) {
         // o backend retorna 400 com "Credenciais incorretas"
         setErroGeral("Usuário ou senha incorretos.");
@@ -94,24 +95,14 @@ export default function Login() {
   };
 
   return (
-    <main className={`${GeistSans.className} antialiased flex min-h-screen flex-col
-      items-center justify-center bg-black/95 text-white`}>
+    <AuthShell>
 
-      <Image
-        src="/fei-baja.png"
-        width={100}
-        height={100}
-        className="block p-[1px]"
-        alt="Logo FEI Baja"
-        loading="eager"
-      />
-
-      <div className="mb-2">
+      <div className="mb-2 text-center">
         <h1 className="text-center text-2xl font-bold">Login</h1>
         <h2 className="m-0">Estoque: FEI Baja</h2>
       </div>
 
-      <form onSubmit={handleSubmit} className="flex flex-col items-end gap-2">
+      <form onSubmit={handleSubmit} className="flex w-full flex-col items-end gap-2">
         <div className="flex-1 w-full">
           <label className="mb-1 block text-xs text-muted-foreground">
             Usuário/Email
@@ -159,6 +150,6 @@ export default function Login() {
       <a href="/cadastro" className='text-[11px] m-1 text-muted-foreground text-right underline'>
         <p>Sem conta? Cadastre-se aqui</p>
       </a>
-    </main>
+    </AuthShell>
   );
 }

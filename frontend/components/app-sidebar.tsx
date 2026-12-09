@@ -1,6 +1,9 @@
 "use client"
 
-import { Bell, User, AlertTriangle, X } from "lucide-react"
+import { Bell, User, AlertTriangle, X, KeyRound } from "lucide-react"
+import { useState } from "react"
+import { ChangePasswordForm } from "@/components/change-password-form"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { canAccess, navItems, type TabId } from "@/lib/navigation"
 import { items, isBaixoEstoque } from "@/lib/mock-data"
 import { cn } from "@/lib/utils"
@@ -24,6 +27,8 @@ type AppSidebarProps = {
 export function AppSidebar({ active, onSelect, open, onClose }: AppSidebarProps) {
   const baixoEstoque = items.filter(isBaixoEstoque)
   const user = useCurrentUser()
+  const [passwordOpen, setPasswordOpen] = useState(false)
+  const [passwordChanged, setPasswordChanged] = useState(false)
 
 
   return (
@@ -159,8 +164,31 @@ export function AppSidebar({ active, onSelect, open, onClose }: AppSidebarProps)
               )}
             </button>
           </div>
+          <button
+            onClick={() => {
+              setPasswordChanged(false)
+              setPasswordOpen(true)
+            }}
+            className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          >
+            <KeyRound className="h-4 w-4 shrink-0" />
+            Alterar senha
+          </button>
         </div>
       </aside>
+
+      <Dialog open={passwordOpen} onOpenChange={setPasswordOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Alterar senha</DialogTitle>
+          </DialogHeader>
+          {passwordChanged ? (
+            <p role="status">Senha alterada. Os outros aparelhos foram desconectados.</p>
+          ) : (
+            <ChangePasswordForm onSuccess={() => setPasswordChanged(true)} />
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   )
 }
