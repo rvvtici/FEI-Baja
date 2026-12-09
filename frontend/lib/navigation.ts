@@ -7,6 +7,7 @@ import {
   Package,
   ScrollText,
   Printer,
+  Users,
   type LucideIcon,
 } from "lucide-react"
 import type { CurrentUser } from "@/components/types/types"
@@ -20,6 +21,7 @@ export type TabId =
   | "estoque-geral"
   | "etiquetas"
   | "logs"
+  | "usuarios"
 
 // export type CategoriasId = 
 //   | "mecanica"
@@ -59,6 +61,7 @@ export const navItems: NavItem[] = [
   // { id: "estoque-visual", label: "Estoque Visual", icon: Boxes, descricao: "Parafusos, abraçadeiras (estimado)" },
   { id: "etiquetas", label: "Etiquetas", icon: Printer, descricao: "Impressão de etiquetas com QR code", requires: "can_manage_labels" },
   { id: "logs", label: "Logs", icon: ScrollText, descricao: "Movimentações e auditoria", requires: "can_view_logs" },
+  { id: "usuarios", label: "Usuários", icon: Users, descricao: "Aprovação de cadastros e papéis", requires: "can_manage_users" },
 ]
 
 export function canAccess(item: NavItem, user: CurrentUser): boolean {

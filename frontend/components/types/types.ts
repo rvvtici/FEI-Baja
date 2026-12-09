@@ -28,6 +28,13 @@ export interface CurrentUser {
     can_manage_labels: boolean;
 }
 
+// linha de GET /api/users/ (só Admin)
+export interface ManagedUser extends CurrentUser {
+    is_self: boolean;
+    status: 'pending' | 'active' | 'disabled';
+    date_joined: string;
+}
+
 export interface ItemMovement {
     id: number;
     item: string;

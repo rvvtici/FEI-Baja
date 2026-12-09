@@ -69,7 +69,7 @@ export default function Cadastro() {
     setCarregando(true);
     try {
       await registerUser(email.trim(), user.trim(), nome.trim(), sobrenome.trim(), senha);
-      router.replace("/login");
+      router.replace("/aguardando-aprovacao");
     } catch (err: any) {
       const data = err.response?.data;
 

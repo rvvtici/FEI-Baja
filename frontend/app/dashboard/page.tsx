@@ -9,6 +9,7 @@ import { OrcamentosView } from "@/components/dashboards/orcamentos/orcamentos-vi
 import { FerramentasView } from "@/components/dashboards/ferramentas/ferramentas-view"
 import { LogsView } from "@/components/dashboards/logs/logs-view"
 import { LabelsView } from "@/components/dashboards/etiquetas/labels-view"
+import { UsersView } from "@/components/dashboards/usuarios/users-view"
 import { PlaceholderView } from "@/components/dashboards/placeholder-view"
 import { Button } from "@/components/ui/button"
 import { canAccess, navItems, type TabId } from "@/lib/navigation"
@@ -107,6 +108,8 @@ function DashboardPage() {
             <OrcamentosView />
           ) : active === "etiquetas" ? (
             <LabelsView />
+          ) : active === "usuarios" ? (
+            <UsersView />
           ) : active === "logs" ? (
             <LogsView />
           ): active === "ferramentas" ? (

@@ -78,7 +78,9 @@ export default function Login() {
       router.replace(destino());
     } catch (err: any) {
       const status = err.response?.status;
-      if (status === 400) {
+      if (err.response?.data?.pending) {
+        router.push("/aguardando-aprovacao");
+      } else if (status === 400) {
         // o backend retorna 400 com "Credenciais incorretas"
         setErroGeral("Usuário ou senha incorretos.");
       } else if (!err.response) {
